@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import axios from 'axios';
+import { Html5QrcodeScanner } from 'html5-qrcode';
 import './App.css';
 
 const translations = {
@@ -44,7 +46,7 @@ const translations = {
     items: [
       { id: 1, name: "Parboiled Rice", min: 1, max: 20, price: 0 },
       { id: 2, name: "Raw Rice", min: 1, max: 10, price: 0 },
-      { id: 3, name: "Dhal", min: 0.5, max: 3, price: 10 },
+      { id: 3, name: "Dhal", min: 1, max: 3, price: 10 },
       { id: 4, name: "Sugar", min: 1, max: 5, price: 20 },
       { id: 5, name: "Wheat", min: 1, max: 10, price: 5 }
     ],
@@ -106,7 +108,7 @@ const translations = {
     items: [
       { id: 1, name: "புழுங்கல் அரிசி", min: 1, max: 20, price: 0 },
       { id: 2, name: "பச்சரிசி", min: 1, max: 10, price: 0 },
-      { id: 3, name: "பருப்பு", min: 0.5, max: 3, price: 10 },
+      { id: 3, name: "பருப்பு", min: 1, max: 3, price: 10 },
       { id: 4, name: "சர்க்கரை", min: 1, max: 5, price: 20 },
       { id: 5, name: "கோதுமை", min: 1, max: 10, price: 5 }
     ],
@@ -168,7 +170,7 @@ const translations = {
     items: [
       { id: 1, name: "उबला हुआ चावल", min: 1, max: 20, price: 0 },
       { id: 2, name: "कच्चा चावल", min: 1, max: 10, price: 0 },
-      { id: 3, name: "दाल", min: 0.5, max: 3, price: 10 },
+      { id: 3, name: "दाल", min: 1, max: 3, price: 10 },
       { id: 4, name: "चीनी", min: 1, max: 5, price: 20 },
       { id: 5, name: "गेहूँ", min: 1, max: 10, price: 5 }
     ],
@@ -190,12 +192,15 @@ const translations = {
   }
 };
 
+const API_BASE_URL = 'http://127.0.0.1:8000';
+
 function App() {
   const [lang, setLang] = useState('en');
   const [currentScreen, setCurrentScreen] = useState('home'); // 'home', 'qr', 'otp', 'items', 'weight', 'cart', 'payment', 'dispensing', 'thankyou'
   const [, setSelectedItemId] = useState(null);
   const [, setWeight] = useState('');
   const [otp, setOtp] = useState('');
+  const [scannedUser, setScannedUser] = useState(null);
 
   // Cart & Sequential Dispense states
   const [cart, setCart] = useState([]);
@@ -203,19 +208,48 @@ function App() {
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [activePaymentMode, setActivePaymentMode] = useState(null);
   const [theme, setTheme] = useState('dark');
+  const [scannerStatus, setScannerStatus] = useState('Initializing...');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [itemWeights, setItemWeights] = useState({});
-  const [inventory] = useState([
+  const [backendItems, setBackendItems] = useState([]);
+  const [inventory, setInventory] = useState([
     { id: 1, total: 500, current: 345 },
-    { id: 2, total: 500, current: 120 },
+    { id: 2, total: 500, current: 90 }, // 18% (Below 20% threshold)
     { id: 3, total: 200, current: 180 },
-    { id: 4, total: 200, current: 20 }, // Sugar is now 10% (below 15% threshold)
+    { id: 4, total: 200, current: 20 }, // 10% (Below 20% threshold)
     { id: 5, total: 300, current: 210 }
   ]);
+
+  // Registration States
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [registrationStep, setRegistrationStep] = useState('info'); // 'info', 'otp', 'success'
+  const [regFormData, setRegFormData] = useState({ cardHolderName: '', cardType: '', cardId: '', mobileNumber: '' });
+  const [regOtp, setRegOtp] = useState('');
+  const [regMode, setRegMode] = useState('add'); // 'add' or 'remove'
+  const [otpSentMessage, setOtpSentMessage] = useState('');
+
+  const fetchItems = () => {
+    axios.get(`${API_BASE_URL}/items`)
+      .then(response => {
+        setBackendItems(response.data);
+        setInventory(prev => prev.map(invItem => {
+          const bItem = response.data.find(b => b.id === invItem.id);
+          return bItem ? { ...invItem, current: bItem.stock_kg } : invItem;
+        }));
+      })
+      .catch(error => {
+        console.error("Error fetching data from backend:", error);
+      });
+  };
+
+  useEffect(() => {
+    fetchItems();
+  }, []);
 
   const [bagTimer, setBagTimer] = useState(120);
   const [isBagPlaced, setIsBagPlaced] = useState(false);
   const [activeTimeout, setActiveTimeout] = useState(null);
+  const scannerRef = useRef(null);
 
   React.useEffect(() => {
     let interval;
@@ -234,9 +268,92 @@ function App() {
     return () => clearInterval(interval);
   }, [currentScreen, bagTimer, isBagPlaced]);
 
+  useEffect(() => {
+    if (currentScreen === 'qr') {
+      setScannerStatus('Starting Camera...');
+      if (scannerRef.current) {
+        scannerRef.current.clear().catch(() => { });
+        scannerRef.current = null;
+      }
+
+      const scanner = new Html5QrcodeScanner("reader", {
+        fps: 10,
+        qrbox: { width: 250, height: 250 },
+        aspectRatio: 1.0
+      });
+      scannerRef.current = scanner;
+
+      const onScanSuccess = (decodedText) => {
+        setScannerStatus('Card Detected!');
+        scanner.clear().then(() => {
+          scannerRef.current = null;
+          handleQRVerify(decodedText);
+        }).catch(err => {
+          console.error("Scanner clear error", err);
+          scannerRef.current = null;
+          handleQRVerify(decodedText);
+        });
+      };
+
+      const onScanFailure = (error) => {
+        // Only log critical errors, ignore 'no qr found' noise
+        if (error?.includes && !error.includes("No QR code found")) {
+          console.warn("Scan warning:", error);
+        }
+      };
+
+      try {
+        scanner.render(onScanSuccess, onScanFailure);
+        setScannerStatus('Ready to Scan');
+      } catch (err) {
+        setScannerStatus('Camera Error: Check permissions');
+        console.error("Scanner render error", err);
+      }
+    }
+
+    return () => {
+      if (scannerRef.current) {
+        const s = scannerRef.current;
+        scannerRef.current = null;
+        s.clear().catch(error => {
+          console.error("Failed to clear scanner in cleanup", error);
+        });
+      }
+    };
+  }, [currentScreen]);
+
+  const handleQRVerify = (cardId) => {
+    if (!cardId) return;
+    const cleanId = String(cardId).trim().replace(/[\n\r\t]/g, '');
+    console.log("Scanned ID:", cleanId);
+    axios.post(`${API_BASE_URL}/verify-card`, { cardId: cleanId })
+      .then(res => {
+        if (res.data.status === 'success') {
+          setScannedUser(res.data);
+          setCurrentScreen('card-details');
+        } else {
+          alert(res.data.message);
+          setCurrentScreen('home');
+        }
+      })
+      .catch(err => {
+        console.error("Verification error:", err);
+        const errorMsg = err.response ? `Server Error: ${err.response.status}` : "Network Error: Check if backend is running";
+        alert(errorMsg);
+        setCurrentScreen('home');
+      });
+  };
+
+
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
-  const t = translations[lang];
+  const baseTranslations = translations[lang];
+  const dynamicItems = baseTranslations.items.map(tItem => {
+    const bItem = backendItems.find(b => b.id === tItem.id);
+    return bItem ? { ...tItem, price: bItem.price_per_kg } : tItem;
+  });
+  const t = { ...baseTranslations, items: dynamicItems };
+
   const calculateTotal = () => {
     return cart.reduce((total, item) => total + (item.selectedWeight * item.price), 0);
   };
@@ -267,22 +384,60 @@ function App() {
     }
   };
 
-  const startDispensing = () => {
+  const startDispensing = (mode) => {
     setIsProcessingPayment(true);
-    // Sort cart by ID to ensure fixed dispensing order (1: Parboiled, 2: Raw Rice, 3: Dhal, 4: Sugar, 5: Wheat)
-    setCart(prevCart => [...prevCart].sort((a, b) => a.id - b.id));
+    // Sort cart by ID to ensure fixed dispensing order
+    const sortedCart = [...cart].sort((a, b) => a.id - b.id);
+    const totalAmount = calculateTotal();
 
+    // Call checkout api to update database and record transaction
+    axios.post(`${API_BASE_URL}/checkout`, {
+      cart: sortedCart,
+      cardId: scannedUser.card_id,
+      paymentMode: mode
+    })
+      .then(() => {
+        fetchItems();
+
+        if (mode === 'cash') {
+          finalizePayment();
+        } else {
+          setIsProcessingPayment(false);
+          setActivePaymentMode('upi');
+        }
+      })
+      .catch(error => {
+        console.error("Checkout failed:", error);
+        setIsProcessingPayment(false);
+      });
+  };
+
+  const finalizePayment = () => {
+    setIsProcessingPayment(false);
+    setActivePaymentMode(null);
+    setCurrentScreen('payment-success');
+    playSuccessSound();
     setTimeout(() => {
-      setIsProcessingPayment(false);
-      setActivePaymentMode(null);
-      setCurrentScreen('payment-success');
-      playSuccessSound();
-      setTimeout(() => {
-        setBagTimer(120);
-        setIsBagPlaced(false);
-        setCurrentScreen('bag-placement');
-      }, 3000); // Show success animation for 3 seconds
-    }, 2000); // Simulate payment processing time
+      setBagTimer(120);
+      setIsBagPlaced(false);
+      setCurrentScreen('bag-placement');
+    }, 3000);
+  };
+
+  const handleVerifyPayment = () => {
+    const totalAmount = calculateTotal();
+    axios.post(`${API_BASE_URL}/verify-payment`, {
+      cardId: scannedUser.card_id,
+      amount: totalAmount
+    })
+      .then(res => {
+        if (res.data.status === 'success') {
+          finalizePayment();
+        } else {
+          alert(res.data.message);
+        }
+      })
+      .catch(err => console.error(err));
   };
 
   const processNextDispense = (index) => {
@@ -307,9 +462,61 @@ function App() {
     }
   };
 
+  const handleRegisterSubmit = (e) => {
+    e.preventDefault();
+    axios.post(`${API_BASE_URL}/generate-otp`, regFormData)
+      .then(res => {
+        setOtpSentMessage(res.data.message);
+        setRegistrationStep('otp');
+      })
+      .catch(err => {
+        console.error("OTP Error:", err);
+        alert("Failed to proceed. Check connection.");
+      });
+  };
+
+  const handleOtpVerify = () => {
+    if (regOtp === '1234') {
+      const cleanFormData = {
+        cardHolderName: regFormData.cardHolderName.trim(),
+        cardType: regFormData.cardType.trim(),
+        cardId: regFormData.cardId.trim(),
+        mobileNumber: regFormData.mobileNumber.trim()
+      };
+
+      const endpoint = regMode === 'add' ? '/register' : '/remove-user';
+      axios.post(`${API_BASE_URL}${endpoint}`, cleanFormData)
+        .then((res) => {
+          if (res.data.status === 'success') {
+            setRegistrationStep('success');
+            setTimeout(() => {
+              setIsRegistering(false);
+              setRegistrationStep('info');
+              setRegFormData({ cardHolderName: '', cardType: '', cardId: '', mobileNumber: '' });
+              setRegOtp('');
+            }, 3000);
+          } else {
+            alert(res.data.message);
+          }
+        })
+        .catch(err => {
+          console.error("Action Error:", err);
+          alert(err.response?.data?.message || "Action failed.");
+        });
+    } else {
+      alert("Invalid OTP! Try 1234");
+    }
+  };
+
   return (
     <div className={`App theme-${theme}`}>
       <header className="App-header">
+        <div className="register-toggle">
+          <button onClick={() => setIsRegistering(true)} title="Register New User">
+            👤
+          </button>
+        </div>
+
         <div className="capacity-toggle">
           <button
             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -371,14 +578,14 @@ function App() {
 
           {currentScreen === 'home' && (
             <>
-              {inventory.some(item => (item.current / item.total) < 0.15) && (
+              {inventory.some(item => (item.current / item.total) < 0.20) && (
                 <div className="low-stock-alert" onClick={() => setIsSidebarOpen(true)}>
                   <span className="warning-icon">⚠️</span>
                   <div className="warning-content">
                     <strong>{t.lowStockWarning}</strong>
                     <div className="low-stock-items">
                       {inventory
-                        .filter(item => (item.current / item.total) < 0.15)
+                        .filter(item => (item.current / item.total) < 0.20)
                         .map(item => t.items.find(i => i.id === item.id)?.name)
                         .join(', ')} {t.itemLowStock}
                     </div>
@@ -397,17 +604,14 @@ function App() {
 
           {currentScreen === 'qr' && (
             <div className="screen-content">
-              <h2>QR / Smart Card</h2>
-              <p className="instruction-text">{t.instructionQr}</p>
+              <h2>Scan Smart Card</h2>
+              <p className="instruction-text">Please point your QR code towards the camera</p>
 
-              <div className="qr-scanner-mock">
-                <div className="qr-frame">
-                  <div className="scan-line"></div>
-                </div>
+              <div className="qr-scanner-container">
+                <div id="reader"></div>
               </div>
 
               <div className="machine-panel">
-                <button className="action-btn select-btn" onClick={() => setCurrentScreen('card-details')}>{t.scanBtn}</button>
                 <button className="action-btn back-btn" onClick={() => setCurrentScreen('home')}>{t.back}</button>
               </div>
             </div>
@@ -419,11 +623,19 @@ function App() {
               <div className="card-details-display">
                 <div className="detail-row">
                   <span className="detail-label">{t.cardHolderName}</span>
-                  <span className="detail-value">{t.cardHolderValue}</span>
+                  <span className="detail-value">{scannedUser?.card_holder_name}</span>
                 </div>
                 <div className="detail-row">
-                  <span className="detail-label">{t.familyMembers}</span>
-                  <span className="detail-value">{t.memberCount}</span>
+                  <span className="detail-label">Card ID</span>
+                  <span className="detail-value">{scannedUser?.card_id}</span>
+                </div>
+                <div className="detail-row">
+                  <span className="detail-label">Mobile</span>
+                  <span className="detail-value">{scannedUser?.mobile}</span>
+                </div>
+                <div className="detail-row">
+                  <span className="detail-label">Total no in a family</span>
+                  <span className="detail-value">4</span>
                 </div>
               </div>
 
@@ -493,7 +705,8 @@ function App() {
                           <label className="limit-label">Min: {item.min}kg | Max: {item.max}kg</label>
                           <input
                             type="number"
-                            placeholder="0.0"
+                            placeholder="0"
+                            step="1"
                             value={currentWeight}
                             disabled={isInCart}
                             onChange={(e) => setItemWeights({ ...itemWeights, [item.id]: e.target.value })}
@@ -503,7 +716,14 @@ function App() {
 
                         <div className="item-card-footer">
                           {isInCart ? (
-                            <button className="action-btn added-btn" disabled>Added ✓</button>
+                            <button
+                              className="action-btn remove-from-cart-btn"
+                              onClick={() => {
+                                setCart(cart.filter(cItem => cItem.id !== item.id));
+                              }}
+                            >
+                              Remove
+                            </button>
                           ) : (
                             <button
                               className="action-btn add-to-cart-btn"
@@ -547,9 +767,20 @@ function App() {
                           {item.selectedWeight} Kg {item.price > 0 ? `@ ₹${item.price}/Kg` : ''}
                         </span>
                       </div>
-                      <span className="cart-item-price">
-                        {item.price > 0 ? `₹${(item.selectedWeight * item.price).toFixed(2)}` : 'FREE'}
-                      </span>
+                      <div className="cart-item-right">
+                        <span className="cart-item-price">
+                          {item.price > 0 ? `₹${(item.selectedWeight * item.price).toFixed(2)}` : 'FREE'}
+                        </span>
+                        <button
+                          className="cart-remove-btn"
+                          onClick={() => {
+                            setCart(cart.filter(c => c.id !== item.id));
+                          }}
+                          title="Remove item"
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </div>
                   ))}
                   <div className="cart-total">
@@ -568,7 +799,7 @@ function App() {
                     className="action-btn dispense-btn"
                     onClick={() => {
                       if (calculateTotal() === 0) {
-                        startDispensing();
+                        startDispensing('cash');
                       } else {
                         setCurrentScreen('payment');
                       }
@@ -598,23 +829,25 @@ function App() {
                   <p className="payment-amount-display">{t.amountDue}: <strong>₹{calculateTotal().toFixed(2)}</strong></p>
                   <div className="qr-container">
                     <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`upi://pay?pa=vending@ybl&pn=SMART PDS&am=${calculateTotal().toFixed(2)}&cu=INR`)}`}
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(`upi://pay?pa=gsrinath222@okaxis&pn=SRINATH .G&am=${calculateTotal().toFixed(2)}&cu=INR`)}`}
                       alt="UPI QR Code"
                       className="payment-qr-image"
+                      style={{ border: '10px solid white', borderRadius: '15px' }}
                     />
+                    <div style={{ marginTop: '1rem', color: '#61dafb', fontWeight: 'bold' }}>UPI ID: gsrinath222@okaxis</div>
                   </div>
                   <div className="machine-panel">
-                    <button className="action-btn dispense-btn" onClick={startDispensing}>{t.verifyPayment}</button>
+                    <button className="action-btn dispense-btn" onClick={handleVerifyPayment}>{t.verifyPayment}</button>
                     <button className="action-btn back-btn" onClick={() => setActivePaymentMode(null)}>{t.back}</button>
                   </div>
                 </div>
               ) : (
                 <>
                   <div className="payment-options">
-                    <button className="action-btn coin-btn payment-btn" onClick={() => setActivePaymentMode('upi')}>
+                    <button className="action-btn coin-btn payment-btn" onClick={() => startDispensing('upi')}>
                       <span className="icon">📱</span> {t.payUpi}
                     </button>
-                    <button className="action-btn dispense-btn payment-btn" onClick={startDispensing}>
+                    <button className="action-btn dispense-btn payment-btn" onClick={() => startDispensing('cash')}>
                       <span className="icon">💵</span> {t.payCash}
                     </button>
                   </div>
@@ -769,6 +1002,114 @@ function App() {
           )}
         </div>
       </header>
+
+      {isRegistering && (
+        <div className="registration-overlay">
+          <div className="registration-modal">
+            <button className="close-sidebar-btn" style={{ position: 'absolute', top: '1rem', right: '1rem' }} onClick={() => setIsRegistering(false)}>×</button>
+
+            {registrationStep === 'info' && (
+              <>
+                <h2>{regMode === 'add' ? 'User Registration' : 'Remove User Account'}</h2>
+                <div className="mode-toggle" style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', justifyContent: 'center' }}>
+                  <button
+                    className={`toggle-btn ${regMode === 'add' ? 'active' : ''}`}
+                    onClick={() => setRegMode('add')}
+                    style={{ padding: '0.5rem 1rem', borderRadius: '20px', border: 'none', cursor: 'pointer', background: regMode === 'add' ? '#61dafb' : '#444', color: regMode === 'add' ? '#282c34' : 'white' }}
+                  >
+                    Add User
+                  </button>
+                  <button
+                    className={`toggle-btn ${regMode === 'remove' ? 'active' : ''}`}
+                    onClick={() => setRegMode('remove')}
+                    style={{ padding: '0.5rem 1rem', borderRadius: '20px', border: 'none', cursor: 'pointer', background: regMode === 'remove' ? '#ff4757' : '#444', color: 'white' }}
+                  >
+                    Remove User
+                  </button>
+                </div>
+                <form className="registration-form" onSubmit={handleRegisterSubmit}>
+                  <div className="form-group">
+                    <label>Card Holder Name</label>
+                    <input
+                      className="form-input"
+                      required
+                      placeholder="e.g. SRINATH G"
+                      value={regFormData.cardHolderName}
+                      onChange={(e) => setRegFormData({ ...regFormData, cardHolderName: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Card Type</label>
+                    <input
+                      className="form-input"
+                      required
+                      placeholder="e.g. Smart PDS Card"
+                      value={regFormData.cardType}
+                      onChange={(e) => setRegFormData({ ...regFormData, cardType: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Card ID</label>
+                    <input
+                      className="form-input"
+                      required
+                      placeholder="e.g. 123456789"
+                      value={regFormData.cardId}
+                      onChange={(e) => setRegFormData({ ...regFormData, cardId: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Mobile Number</label>
+                    <input
+                      className="form-input"
+                      required
+                      type="tel"
+                      placeholder="e.g. 9876543210"
+                      value={regFormData.mobileNumber}
+                      onChange={(e) => setRegFormData({ ...regFormData, mobileNumber: e.target.value })}
+                    />
+                  </div>
+                  <button type="submit" className="action-btn dispense-btn">Generate OTP</button>
+                </form>
+              </>
+            )}
+
+            {registrationStep === 'otp' && (
+              <div className="screen-content">
+                <h2>Verify OTP</h2>
+                <p className="instruction-text">Enter OTP sent to {regFormData.mobileNumber}</p>
+                <div className="otp-simulation-text">{otpSentMessage}</div>
+                <div className="otp-container">
+                  <input
+                    type="text"
+                    maxLength="4"
+                    value={regOtp}
+                    onChange={(e) => setRegOtp(e.target.value.replace(/\D/g, ''))}
+                    placeholder="1234"
+                    className="otp-input"
+                  />
+                </div>
+                <div className="registration-actions">
+                  <button className="action-btn dispense-btn" disabled={regOtp.length !== 4} onClick={handleOtpVerify}>Verify & Register</button>
+                  <button className="action-btn back-btn" onClick={() => setRegistrationStep('info')}>Back</button>
+                </div>
+              </div>
+            )}
+
+            {registrationStep === 'success' && (
+              <div className="screen-content success-screen" style={{ minHeight: 'auto', gap: '2rem' }}>
+                <div className="gpay-circle" style={{ position: 'relative', transform: 'none' }}>
+                  <div className="gpay-tick"></div>
+                </div>
+                <h2 className="success-text" style={{ color: regMode === 'add' ? '#4cd137' : '#ff4757' }}>
+                  {regMode === 'add' ? 'Registration Successful!' : 'User Removed!'}
+                </h2>
+                <p>{regMode === 'add' ? 'User has been added to the database.' : 'User has been deleted from the database.'}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
