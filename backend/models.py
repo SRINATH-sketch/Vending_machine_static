@@ -27,6 +27,14 @@ class User(Base):
     card_id = Column(String(100), unique=True, index=True)
     mobile_number = Column(String(20))
 
+class FamilyMember(Base):
+    __tablename__ = "family_members"
+
+    id = Column(Integer, primary_key=True, index=True)
+    card_id = Column(String(100), index=True)   # links to User.card_id
+    name = Column(String(100))
+    age = Column(Integer)
+
 class Transaction(Base):
     __tablename__ = "transactions"
 

@@ -201,6 +201,7 @@ function App() {
   const [, setWeight] = useState('');
   const [otp, setOtp] = useState('');
   const [scannedUser, setScannedUser] = useState(null);
+  const [familyMembers, setFamilyMembers] = useState([]);
 
   // Cart & Sequential Dispense states
   const [cart, setCart] = useState([]);
@@ -330,6 +331,10 @@ function App() {
       .then(res => {
         if (res.data.status === 'success') {
           setScannedUser(res.data);
+          // fetch family members
+          axios.get(`${API_BASE_URL}/family-members/${encodeURIComponent(res.data.card_id)}`)
+            .then(fRes => setFamilyMembers(fRes.data))
+            .catch(() => setFamilyMembers([]));
           setCurrentScreen('card-details');
         } else {
           alert(res.data.message);
@@ -511,71 +516,189 @@ function App() {
   return (
     <div className={`App theme-${theme}`}>
       <header className="App-header">
-        <div className="register-toggle">
-          <button onClick={() => setIsRegistering(true)} title="Register New User">
-            👤
-          </button>
-        </div>
+        {/* ── Home-only controls (hide after Start) ── */}
+        {currentScreen === 'home' && (
+          <>
+            {/* Top-left icon row: Inventory + Register */}
+            <div style={{ position: 'absolute', top: '1.5rem', left: '1.5rem', display: 'flex', gap: '0.6rem', zIndex: 500 }}>
 
-        <div className="capacity-toggle">
-          <button
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            title={t.capacityTitle}
-            className={isSidebarOpen ? 'active' : ''}
-          >
-            📊
-          </button>
-        </div>
+              {/* 📊 Inventory icon button */}
+              <button
+                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                title="Inventory"
+                style={{
+                  width: '2.8rem', height: '2.8rem',
+                  borderRadius: '50%',
+                  background: isSidebarOpen ? 'rgba(97,218,251,0.35)' : 'rgba(255,255,255,0.1)',
+                  border: '1px solid rgba(97,218,251,0.5)',
+                  color: '#ffffff', fontSize: '1.3rem',
+                  cursor: 'pointer', display: 'flex',
+                  alignItems: 'center', justifyContent: 'center',
+                  boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
+                  transition: 'background 0.2s ease'
+                }}
+              >
+                📊
+              </button>
 
-        <div className={`capacity-sidebar ${isSidebarOpen ? 'open' : ''}`}>
-          <div className="sidebar-header">
-            <h2>{t.capacityTitle}</h2>
-            <button className="close-sidebar-btn" onClick={() => setIsSidebarOpen(false)}>×</button>
-          </div>
-          <div className="sidebar-content">
-            <div className="inventory-list">
-              {inventory.map(itemInv => {
-                const item = t.items.find(i => i.id === itemInv.id);
-                const percentage = (itemInv.current / itemInv.total) * 100;
-                return (
-                  <div key={itemInv.id} className="inventory-item">
-                    <div className="inventory-header">
-                      <span className="inventory-name">{item?.name}</span>
-                      <span className="inventory-values">
-                        {itemInv.current} / {itemInv.total} {t.unitKg}
-                      </span>
-                    </div>
-                    <div className="progress-container">
-                      <div
-                        className={`progress-bar ${percentage < 20 ? 'critical' : percentage < 50 ? 'low' : ''}`}
-                        style={{ width: `${percentage}%` }}
-                      ></div>
-                    </div>
+              {/* 👤 Register icon button */}
+              <button
+                onClick={() => setIsRegistering(true)}
+                title="Register User"
+                style={{
+                  width: '2.8rem', height: '2.8rem',
+                  borderRadius: '50%',
+                  background: 'rgba(255,255,255,0.1)',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  color: '#ffffff', fontSize: '1.2rem',
+                  cursor: 'pointer', display: 'flex',
+                  alignItems: 'center', justifyContent: 'center',
+                  boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
+                  transition: 'background 0.2s ease'
+                }}
+              >
+                👤
+              </button>
+            </div>
+
+            {/* ── INVENTORY SLIDE-IN PANEL (fixed, full height) ── */}
+            {isSidebarOpen && (
+              <>
+                {/* Dark backdrop — click to close */}
+                <div
+                  onClick={() => setIsSidebarOpen(false)}
+                  style={{
+                    position: 'fixed', inset: 0,
+                    background: 'rgba(0,0,0,0.5)',
+                    backdropFilter: 'blur(3px)',
+                    zIndex: 8000
+                  }}
+                />
+                {/* Sliding panel */}
+                <div style={{
+                  position: 'fixed', top: 0, left: 0,
+                  width: '400px', maxWidth: '90vw',
+                  height: '100vh',
+                  background: 'linear-gradient(180deg, #0d0d1f 0%, #111128 100%)',
+                  borderRight: '1px solid rgba(97,218,251,0.25)',
+                  boxShadow: '8px 0 40px rgba(0,0,0,0.6)',
+                  zIndex: 9000,
+                  display: 'flex', flexDirection: 'column',
+                  animation: 'slideInFromLeft 0.35s cubic-bezier(0.4,0,0.2,1) forwards'
+                }}>
+                  {/* Panel header */}
+                  <div style={{
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                    padding: '1.5rem 1.8rem',
+                    borderBottom: '1px solid rgba(97,218,251,0.15)',
+                    background: 'rgba(97,218,251,0.05)'
+                  }}>
+                    <strong style={{ color: '#61dafb', fontSize: '1.2rem', fontWeight: 700 }}>
+                      📦 {t.capacityTitle}
+                    </strong>
+                    <button
+                      onClick={() => setIsSidebarOpen(false)}
+                      style={{ background: 'none', border: 'none', color: '#aaa', fontSize: '1.8rem', cursor: 'pointer', lineHeight: 1, padding: '0 0.2rem' }}
+                    >×</button>
                   </div>
-                );
-              })}
+                  {/* Panel body */}
+                  <div style={{ flex: 1, overflowY: 'auto', padding: '1.8rem' }}>
+                    {inventory.map(itemInv => {
+                      const item = t.items.find(i => i.id === itemInv.id);
+                      const pct = (itemInv.current / itemInv.total) * 100;
+                      const color = pct < 20 ? '#ff4757' : pct < 50 ? '#f5a623' : '#61dafb';
+                      return (
+                        <div key={itemInv.id} style={{ marginBottom: '1.8rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                            <span style={{ color: '#fff', fontSize: '1.05rem', fontWeight: 600 }}>{item?.name}</span>
+                            <span style={{ color, fontSize: '0.95rem', fontWeight: 700 }}>{itemInv.current} / {itemInv.total} Kg</span>
+                          </div>
+                          <div style={{ background: 'rgba(255,255,255,0.08)', borderRadius: '50px', height: '12px', overflow: 'hidden' }}>
+                            <div style={{ width: `${pct}%`, background: color, height: '100%', borderRadius: '50px', boxShadow: `0 0 8px ${color}`, transition: 'width 0.5s ease' }} />
+                          </div>
+                          <div style={{ marginTop: '0.3rem', textAlign: 'right', fontSize: '0.78rem', color: 'rgba(255,255,255,0.4)' }}>
+                            {pct.toFixed(0)}% full
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* Top-Right Controls: Language + Theme — home only */}
+        {currentScreen === 'home' && (
+          <div className="top-right-controls">
+            {/* Language Selector */}
+            <div className="language-selector">
+              <div
+                className="lang-pill"
+                style={{
+                  transform: `translateX(${lang === 'en' ? '0%' : lang === 'ta' ? '100%' : '200%'})`
+                }}
+              />
+              <button className={lang === 'en' ? 'active' : ''} onClick={() => setLang('en')}>English</button>
+              <button className={lang === 'ta' ? 'active' : ''} onClick={() => setLang('ta')}>தமிழ்</button>
+              <button className={lang === 'hi' ? 'active' : ''} onClick={() => setLang('hi')}>हिन्दी</button>
+            </div>
+
+            {/* Theme Toggle */}
+            <div className="theme-toggle">
+              <button onClick={toggleTheme} title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}>
+                {theme === 'dark' ? '☀️' : '🌙'}
+              </button>
             </div>
           </div>
-        </div>
+        )}
 
-        <div className="language-selector">
-          <button className={lang === 'en' ? 'active' : ''} onClick={() => setLang('en')}>English</button>
-          <button className={lang === 'ta' ? 'active' : ''} onClick={() => setLang('ta')}>தமிழ்</button>
-          <button className={lang === 'hi' ? 'active' : ''} onClick={() => setLang('hi')}>हिन्दी</button>
-        </div>
 
-        <div className="theme-toggle">
-          <button onClick={toggleTheme} title={theme === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}>
-            {theme === 'dark' ? '☀️' : '🌙'}
-          </button>
-        </div>
-
+        {/* Main Content Container */}
         <div className="machine-container">
-          <div className="header-titles">
-            <h1>{t.title}</h1>
-            <h3 className="subtitle">{t.subtitle}</h3>
+          {/* Always-visible header: Logo + College + Title */}
+          <div className="header-titles" style={{ alignItems: 'center', gap: '0.6rem' }}>
+            {/* SIET Logo — bigger, top center */}
+            <img
+              src="/siet-logo.png"
+              alt="SIET Logo"
+              style={{
+                width: '160px', height: '160px',
+                objectFit: 'contain',
+                filter: 'drop-shadow(0 4px 16px rgba(0,0,0,0.6))',
+                marginBottom: '0.5rem'
+              }}
+            />
+            {/* College name — plain text, no box */}
+            <p style={{
+              margin: 0,
+              fontSize: '1.4rem',
+              fontWeight: 700,
+              color: '#61dafb',
+              letterSpacing: '0.04em',
+              textAlign: 'center'
+            }}>
+              {t.subtitle}
+            </p>
+            {/* Main title */}
+            <h1 style={{
+              margin: '0.5rem 0 0 0',
+              fontSize: '3rem',
+              fontWeight: 900,
+              letterSpacing: '0.02em',
+              textTransform: 'uppercase',
+              background: 'linear-gradient(90deg, #ff0055 0%, #00d2ff 50%, #ff0055 100%)',
+              backgroundSize: '200% auto',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              animation: 'shine 3s linear infinite'
+            }}>
+              {t.title}
+            </h1>
           </div>
 
+          {/* HOME */}
           {currentScreen === 'home' && (
             <>
               {inventory.some(item => (item.current / item.total) < 0.20) && (
@@ -592,6 +715,67 @@ function App() {
                   </div>
                 </div>
               )}
+
+              {/* 4 Feature Information Cards */}
+              <div style={{
+                display: 'flex', justifyContent: 'center', gap: '1.5rem',
+                flexWrap: 'wrap', margin: '1.5rem 0'
+              }}>
+                {[
+                  {
+                    icon: '🪪',
+                    title: 'Smart Card Auth',
+                    desc: 'Scan your ration card or QR code for instant, secure identity verification.'
+                  },
+                  {
+                    icon: '⚡',
+                    title: 'Quick Dispense',
+                    desc: 'Select items, set quantities, and collect your ration in minutes — no queues.'
+                  },
+                  {
+                    icon: '🌐',
+                    title: 'Multi-Language',
+                    desc: 'Use the system in English, Tamil or Hindi — switch anytime from the top bar.'
+                  },
+                  {
+                    icon: '💳',
+                    title: 'Secure Payments',
+                    desc: 'Pay via UPI QR or cash for paid items. Free ration requires no payment.'
+                  },
+                ].map(card => (
+                  <div key={card.title} style={{
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    borderRadius: '20px',
+                    padding: '1.5rem 1rem',
+                    width: '240px',
+                    textAlign: 'center',
+                    boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
+                    transition: 'transform 0.3s ease'
+                  }}>
+                    <div style={{ fontSize: '2.5rem', marginBottom: '0.8rem' }}>
+                      {card.icon}
+                    </div>
+                    <h3 style={{
+                      fontSize: '1.1rem',
+                      color: '#ffffff',
+                      margin: '0 0 0.8rem 0',
+                      fontWeight: '600'
+                    }}>
+                      {card.title}
+                    </h3>
+                    <p style={{
+                      fontSize: '0.85rem',
+                      color: 'rgba(255, 255, 255, 0.65)',
+                      margin: 0,
+                      lineHeight: '1.4'
+                    }}>
+                      {card.desc}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
               <p className="welcome-text">{t.welcome}</p>
               <p className="select-text">{t.select}</p>
               <div className="machine-panel">
@@ -600,57 +784,146 @@ function App() {
             </>
           )}
 
-
-
+          {/* QR SCAN */}
           {currentScreen === 'qr' && (
             <div className="screen-content">
               <h2>Scan Smart Card</h2>
-              <p className="instruction-text">Please point your QR code towards the camera</p>
+              <p className="instruction-text">Point your QR code at the camera, or use a handheld scanner.</p>
 
-              <div className="qr-scanner-container">
-                <div id="reader"></div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2rem' }}>
+                {/* 1. Camera Scanner */}
+                <div className="qr-scanner-container" style={{ width: '100%', maxWidth: '400px' }}>
+                  <div id="reader"></div>
+                </div>
+
+                {/* 2. USB Scanner / Manual Input */}
+                <div style={{
+                  background: 'rgba(255,255,255,0.05)',
+                  padding: '1.5rem', borderRadius: '16px',
+                  border: '1px solid rgba(97,218,251,0.2)',
+                  width: '100%', maxWidth: '400px',
+                  textAlign: 'center'
+                }}>
+                  <p style={{ margin: '0 0 0.8rem 0', fontSize: '0.9rem', color: '#61dafb' }}>
+                    Or enter/scan Card ID manually:
+                  </p>
+                  <input
+                    type="text"
+                    placeholder="E.g. CARD12345"
+                    autoFocus
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        handleQRVerify(e.target.value);
+                        e.target.value = ''; // clear upon submit
+                      }
+                    }}
+                    style={{
+                      width: '100%', padding: '0.8rem',
+                      fontSize: '1.1rem', textAlign: 'center',
+                      background: 'rgba(0,0,0,0.3)',
+                      border: '2px solid rgba(97,218,251,0.4)',
+                      borderRadius: '8px', color: '#fff',
+                      outline: 'none'
+                    }}
+                  />
+                  <p style={{ margin: '0.6rem 0 0 0', fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)' }}>
+                    (Press Enter to verify)
+                  </p>
+                </div>
               </div>
 
-              <div className="machine-panel">
+              <div className="machine-panel" style={{ marginTop: '2rem' }}>
                 <button className="action-btn back-btn" onClick={() => setCurrentScreen('home')}>{t.back}</button>
               </div>
             </div>
           )}
 
+          {/* CARD DETAILS — two column layout */}
           {currentScreen === 'card-details' && (
-            <div className="screen-content">
-              <h2>{t.cardDetailsTitle}</h2>
-              <div className="card-details-display">
-                <div className="detail-row">
-                  <span className="detail-label">{t.cardHolderName}</span>
-                  <span className="detail-value">{scannedUser?.card_holder_name}</span>
+            <div style={{ width: '100%', maxWidth: '800px', margin: '0 auto' }}>
+              <h2 style={{ marginBottom: '1rem', fontSize: '1.2rem', textAlign: 'center' }}>{t.cardDetailsTitle}</h2>
+
+              {/* Two-column row */}
+              <div style={{ display: 'flex', gap: '1rem', width: '100%', alignItems: 'flex-start' }}>
+
+                {/* LEFT — Card Info (50%) */}
+                <div style={{
+                  width: '50%', flexShrink: 0,
+                  background: 'rgba(255,255,255,0.05)',
+                  border: '1px solid rgba(97,218,251,0.2)',
+                  borderRadius: '14px', padding: '1rem'
+                }}>
+                  <h3 style={{ color: '#61dafb', marginTop: 0, marginBottom: '0.8rem', fontSize: '0.95rem' }}>🪪 Card Information</h3>
+                  {[
+                    { label: 'Card Holder', value: scannedUser?.card_holder_name },
+                    { label: 'Card ID', value: scannedUser?.card_id },
+                    { label: 'Card Type', value: scannedUser?.card_type },
+                    { label: 'Mobile', value: scannedUser?.mobile },
+                    { label: 'Members', value: familyMembers.length || '—' },
+                  ].map(row => (
+                    <div key={row.label} style={{
+                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                      padding: '0.45rem 0',
+                      borderBottom: '1px solid rgba(255,255,255,0.07)',
+                      fontSize: '0.85rem', gap: '0.5rem'
+                    }}>
+                      <span style={{ color: 'rgba(255,255,255,0.5)', flexShrink: 0 }}>{row.label}</span>
+                      <span style={{ color: '#fff', fontWeight: 600, textAlign: 'right', wordBreak: 'break-all', maxWidth: '60%' }}>{row.value}</span>
+                    </div>
+                  ))}
                 </div>
-                <div className="detail-row">
-                  <span className="detail-label">Card ID</span>
-                  <span className="detail-value">{scannedUser?.card_id}</span>
-                </div>
-                <div className="detail-row">
-                  <span className="detail-label">Mobile</span>
-                  <span className="detail-value">{scannedUser?.mobile}</span>
-                </div>
-                <div className="detail-row">
-                  <span className="detail-label">Total no in a family</span>
-                  <span className="detail-value">4</span>
+
+                {/* RIGHT — Family Members Table (50%) */}
+                <div style={{
+                  width: '50%', flexShrink: 0,
+                  background: 'rgba(255,255,255,0.05)',
+                  border: '1px solid rgba(97,218,251,0.2)',
+                  borderRadius: '14px', padding: '1rem',
+                  overflow: 'hidden'
+                }}>
+                  <h3 style={{ color: '#61dafb', marginTop: 0, marginBottom: '0.8rem', fontSize: '0.95rem' }}>👨‍👩‍👧‍👦 Family Members</h3>
+                  {familyMembers.length === 0 ? (
+                    <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.85rem', textAlign: 'center' }}>No family members found</p>
+                  ) : (
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                      <thead>
+                        <tr style={{ borderBottom: '1px solid rgba(97,218,251,0.2)' }}>
+                          <th style={{ textAlign: 'left', color: '#61dafb', padding: '0.35rem 0.5rem', fontWeight: 600 }}>#</th>
+                          <th style={{ textAlign: 'left', color: '#61dafb', padding: '0.35rem 0.5rem', fontWeight: 600 }}>Name</th>
+                          <th style={{ textAlign: 'center', color: '#61dafb', padding: '0.35rem 0.5rem', fontWeight: 600 }}>Age</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {familyMembers.map((m, i) => (
+                          <tr key={i} style={{
+                            borderBottom: '1px solid rgba(255,255,255,0.05)',
+                            background: i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'transparent'
+                          }}>
+                            <td style={{ padding: '0.4rem 0.5rem', color: 'rgba(255,255,255,0.45)', fontSize: '0.8rem' }}>{i + 1}</td>
+                            <td style={{ padding: '0.4rem 0.5rem', color: '#fff', fontWeight: 500 }}>{m.name}</td>
+                            <td style={{ padding: '0.4rem 0.5rem', color: '#61dafb', textAlign: 'center', fontWeight: 600 }}>{m.age}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
 
-              <div className="machine-panel">
+              {/* Buttons */}
+              <div className="machine-panel" style={{ marginTop: '1rem' }}>
                 <button className="action-btn dispense-btn" onClick={() => setCurrentScreen('otp')}>{t.continue}</button>
                 <button className="action-btn back-btn" onClick={() => setCurrentScreen('qr')}>{t.back}</button>
               </div>
             </div>
           )}
 
+
+          {/* OTP */}
           {currentScreen === 'otp' && (
             <div className="screen-content">
               <h2>OTP Authentication</h2>
               <p className="instruction-text">{t.instructionOtp}</p>
-
               <div className="otp-container">
                 <input
                   type="text"
@@ -661,7 +934,6 @@ function App() {
                   className="otp-input"
                 />
               </div>
-
               <div className="machine-panel">
                 <button
                   className="action-btn dispense-btn"
@@ -678,64 +950,65 @@ function App() {
           {currentScreen === 'items' && (
             <div className="screen-content items-screen">
               <h2>{t.selectAnItem}</h2>
-              <p className="instruction-text">{t.instructionItems}</p>
 
               {cart.length > 0 && (
                 <div className="cart-summary-mini">
-                  <span>{cart.length} item(s) in cart</span>
-                  <button className="action-btn small-btn" onClick={() => setCurrentScreen('cart')}>View Cart</button>
+                  <span>🛒 {cart.length} item(s) — ₹{calculateTotal().toFixed(2)}</span>
                 </div>
               )}
 
+              {/* Horizontal item row */}
               <div className="items-horizontal-container">
                 <div className="items-list-horizontal">
                   {t.items.map(item => {
-                    const isInCart = cart.find(cItem => cItem.id === item.id);
+                    const isInCart = cart.find(c => c.id === item.id);
                     const currentWeight = itemWeights[item.id] || '';
                     const isValid = parseFloat(currentWeight) >= item.min && parseFloat(currentWeight) <= item.max;
 
                     return (
                       <div key={item.id} className={`item-card ${isInCart ? 'in-cart' : ''}`}>
-                        <div className="item-card-header">
-                          <span className="item-name">{item.name}</span>
-                          <span className="item-price-tag">{item.price > 0 ? `₹${item.price}/Kg` : 'FREE'}</span>
+                        {/* Item Name — prominent */}
+                        <div style={{ textAlign: 'center' }}>
+                          <div className="item-name" style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.3rem' }}>
+                            {item.name}
+                          </div>
+                          <div className="item-price-tag" style={{ fontSize: '0.75rem', padding: '0.15rem 0.5rem' }}>
+                            {item.price > 0 ? `₹${item.price}/Kg` : 'FREE'}
+                          </div>
                         </div>
 
-                        <div className="item-card-body">
-                          <label className="limit-label">Min: {item.min}kg | Max: {item.max}kg</label>
+                        {/* Weight input */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', alignItems: 'center' }}>
+                          <label style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.5)' }}>
+                            {item.min}–{item.max} kg
+                          </label>
                           <input
                             type="number"
-                            placeholder="0"
+                            placeholder="kg"
                             step="1"
                             value={currentWeight}
-                            disabled={isInCart}
-                            onChange={(e) => setItemWeights({ ...itemWeights, [item.id]: e.target.value })}
+                            disabled={!!isInCart}
+                            onChange={e => setItemWeights({ ...itemWeights, [item.id]: e.target.value })}
                             className={`card-weight-input ${currentWeight && !isValid ? 'invalid' : ''}`}
+                            style={{ width: '100%', padding: '0.4rem', fontSize: '0.9rem' }}
                           />
                         </div>
 
-                        <div className="item-card-footer">
-                          {isInCart ? (
-                            <button
-                              className="action-btn remove-from-cart-btn"
-                              onClick={() => {
-                                setCart(cart.filter(cItem => cItem.id !== item.id));
-                              }}
-                            >
-                              Remove
-                            </button>
-                          ) : (
-                            <button
-                              className="action-btn add-to-cart-btn"
-                              disabled={!isValid}
-                              onClick={() => {
-                                setCart([...cart, { ...item, selectedWeight: parseFloat(currentWeight) }]);
-                              }}
-                            >
-                              {t.addToCart}
-                            </button>
-                          )}
-                        </div>
+                        {/* Add / Remove button */}
+                        {isInCart ? (
+                          <button
+                            className="action-btn remove-from-cart-btn"
+                            style={{ fontSize: '0.75rem', padding: '0.4rem 0.5rem' }}
+                            onClick={() => setCart(cart.filter(c => c.id !== item.id))}
+                          >✖ Remove</button>
+                        ) : (
+                          <button
+                            className="action-btn add-to-cart-btn"
+                            disabled={!isValid}
+                            style={{ fontSize: '0.75rem', padding: '0.4rem 0.5rem' }}
+                            onClick={() => setCart([...cart, { ...item, selectedWeight: parseFloat(currentWeight) }])}
+                          >{t.addToCart}</button>
+                        )}
                       </div>
                     );
                   })}
@@ -745,120 +1018,102 @@ function App() {
               <div className="machine-panel">
                 <button className="action-btn back-btn" onClick={() => setCurrentScreen('otp')}>{t.back}</button>
                 {cart.length > 0 && (
-                  <button className="action-btn dispense-btn" onClick={() => setCurrentScreen('cart')}>{t.checkout}</button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {currentScreen === 'cart' && (
-            <div className="screen-content">
-              <h2>{t.cartTitle}</h2>
-
-              {cart.length === 0 ? (
-                <p className="instruction-text">{t.cartEmpty}</p>
-              ) : (
-                <div className="cart-list">
-                  {cart.map((item, idx) => (
-                    <div key={idx} className="cart-item">
-                      <div className="cart-item-details">
-                        <strong>{item.name}</strong>
-                        <span className="cart-item-weight">
-                          {item.selectedWeight} Kg {item.price > 0 ? `@ ₹${item.price}/Kg` : ''}
-                        </span>
-                      </div>
-                      <div className="cart-item-right">
-                        <span className="cart-item-price">
-                          {item.price > 0 ? `₹${(item.selectedWeight * item.price).toFixed(2)}` : 'FREE'}
-                        </span>
-                        <button
-                          className="cart-remove-btn"
-                          onClick={() => {
-                            setCart(cart.filter(c => c.id !== item.id));
-                          }}
-                          title="Remove item"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  <div className="cart-total">
-                    <strong>Total Amount:</strong>
-                    <span className="grand-total">₹{calculateTotal().toFixed(2)}</span>
-                  </div>
-                </div>
-              )}
-
-              <div className="machine-panel">
-                {cart.length < t.items.length && (
-                  <button className="action-btn select-btn" onClick={() => setCurrentScreen('items')}>{t.addMore || "+ Add more"}</button>
-                )}
-                {cart.length > 0 && (
-                  <button
-                    className="action-btn dispense-btn"
-                    onClick={() => {
-                      if (calculateTotal() === 0) {
-                        startDispensing('cash');
-                      } else {
-                        setCurrentScreen('payment');
-                      }
-                    }}
-                  >
-                    {t.checkout}
+                  <button className="action-btn dispense-btn" onClick={() => setCurrentScreen('cart')}>
+                    {t.checkout} — ₹{calculateTotal().toFixed(2)}
                   </button>
                 )}
               </div>
             </div>
           )}
 
-          {currentScreen === 'payment' && (
-            <div className="screen-content">
-              <h2>{t.paymentTitle}</h2>
-              <h3 className="payment-amount">{t.amountDue}: <strong>₹{calculateTotal().toFixed(2)}</strong></h3>
 
-              {isProcessingPayment ? (
-                <div className="payment-processing">
-                  <div className="loader"></div>
-                  <p className="payment-amount-display">{t.amountDue}: <strong>₹{calculateTotal().toFixed(2)}</strong></p>
-                  <p className="instruction-text">Processing...</p>
+          {/* CHECKOUT + PAYMENT (combined screen) */}
+          {currentScreen === 'cart' && (
+            <div className="screen-content">
+              <h2>Checkout</h2>
+              <div className="checkout-layout">
+
+                {/* Cart Items List */}
+                <div className="checkout-items-box">
+                  <h3>🛒 Your Selected Items</h3>
+                  <div className="cart-list">
+                    {cart.map((item, idx) => (
+                      <div key={idx} className="cart-item">
+                        <div className="cart-item-details">
+                          <strong>{item.name}</strong>
+                          <span className="cart-item-weight">
+                            {item.selectedWeight} Kg {item.price > 0 ? `@ ₹${item.price}/Kg` : ''}
+                          </span>
+                        </div>
+                        <div className="cart-item-right">
+                          <span className="cart-item-price">
+                            {item.price > 0 ? `₹${(item.selectedWeight * item.price).toFixed(2)}` : 'FREE'}
+                          </span>
+                          <button
+                            className="cart-remove-btn"
+                            onClick={() => {
+                              const updated = cart.filter(c => c.id !== item.id);
+                              setCart(updated);
+                              if (updated.length === 0) setCurrentScreen('items');
+                            }}
+                            title="Remove item"
+                          >✕</button>
+                        </div>
+                      </div>
+                    ))}
+                    <div className="cart-total">
+                      <strong>Total Amount:</strong>
+                      <span className="grand-total">₹{calculateTotal().toFixed(2)}</span>
+                    </div>
+                  </div>
+                  <button className="action-btn select-btn" style={{ marginTop: '1rem' }} onClick={() => setCurrentScreen('items')}>
+                    {t.addMore || '+ Add More Items'}
+                  </button>
                 </div>
-              ) : activePaymentMode === 'upi' ? (
-                <div className="upi-payment-section">
-                  <p className="instruction-text">{t.scanInstructionUpi}</p>
-                  <p className="payment-amount-display">{t.amountDue}: <strong>₹{calculateTotal().toFixed(2)}</strong></p>
-                  <div className="qr-container">
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(`upi://pay?pa=gsrinath222@okaxis&pn=SRINATH .G&am=${calculateTotal().toFixed(2)}&cu=INR`)}`}
-                      alt="UPI QR Code"
-                      className="payment-qr-image"
-                      style={{ border: '10px solid white', borderRadius: '15px' }}
-                    />
-                    <div style={{ marginTop: '1rem', color: '#61dafb', fontWeight: 'bold' }}>UPI ID: gsrinath222@okaxis</div>
-                  </div>
-                  <div className="machine-panel">
-                    <button className="action-btn dispense-btn" onClick={handleVerifyPayment}>{t.verifyPayment}</button>
-                    <button className="action-btn back-btn" onClick={() => setActivePaymentMode(null)}>{t.back}</button>
-                  </div>
+
+                {/* Payment Method */}
+                <div className="checkout-payment-box">
+                  <h3>💳 Select Payment Method</h3>
+                  {isProcessingPayment ? (
+                    <div className="payment-processing">
+                      <div className="loader"></div>
+                      <p className="instruction-text">Processing...</p>
+                    </div>
+                  ) : activePaymentMode === 'upi' ? (
+                    <div className="upi-payment-section">
+                      <p className="instruction-text">{t.scanInstructionUpi}</p>
+                      <p className="payment-amount-display">{t.amountDue}: <strong>₹{calculateTotal().toFixed(2)}</strong></p>
+                      <div className="qr-container">
+                        <img
+                          src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(`upi://pay?pa=gsrinath222@okaxis&pn=SRINATH .G&am=${calculateTotal().toFixed(2)}&cu=INR`)}`}
+                          alt="UPI QR Code"
+                          className="payment-qr-image"
+                          style={{ border: '8px solid white', borderRadius: '12px' }}
+                        />
+                        <div style={{ marginTop: '0.8rem', color: '#61dafb', fontWeight: 'bold', fontSize: '0.85rem' }}>
+                          UPI ID: gsrinath222@okaxis
+                        </div>
+                      </div>
+                      <button className="action-btn dispense-btn" onClick={handleVerifyPayment}>{t.verifyPayment}</button>
+                      <button className="action-btn back-btn" onClick={() => setActivePaymentMode(null)}>{t.back}</button>
+                    </div>
+                  ) : (
+                    <div className="payment-options">
+                      <p className="payment-amount-display">{t.amountDue}: <strong>₹{calculateTotal().toFixed(2)}</strong></p>
+                      <button className="action-btn coin-btn payment-btn" onClick={() => startDispensing('upi')}>
+                        <span className="icon">📱</span> {t.payUpi}
+                      </button>
+                      <button className="action-btn dispense-btn payment-btn" onClick={() => startDispensing('cash')}>
+                        <span className="icon">💵</span> {t.payCash}
+                      </button>
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <>
-                  <div className="payment-options">
-                    <button className="action-btn coin-btn payment-btn" onClick={() => startDispensing('upi')}>
-                      <span className="icon">📱</span> {t.payUpi}
-                    </button>
-                    <button className="action-btn dispense-btn payment-btn" onClick={() => startDispensing('cash')}>
-                      <span className="icon">💵</span> {t.payCash}
-                    </button>
-                  </div>
-                  <div className="machine-panel">
-                    <button className="action-btn back-btn" onClick={() => setCurrentScreen('cart')}>{t.back}</button>
-                  </div>
-                </>
-              )}
+              </div>
             </div>
           )}
 
+          {/* PAYMENT SUCCESS */}
           {currentScreen === 'payment-success' && (
             <div className="screen-content success-screen">
               <div className="success-animation-container">
@@ -881,29 +1136,23 @@ function App() {
             </div>
           )}
 
+          {/* BAG PLACEMENT */}
           {currentScreen === 'bag-placement' && (
             <div className="screen-content bag-placement-screen">
               <h2>{t.bagPlacementTitle}</h2>
               <p className="instruction-text">{t.instructionBag}</p>
-
               <div className="bag-timer-container">
                 <div className="timer-circle">
                   <svg viewBox="0 0 100 100">
                     <circle cx="50" cy="50" r="45" className="timer-bg" />
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r="45"
-                      className="timer-progress"
-                      style={{ strokeDashoffset: (440 - (440 * bagTimer) / 120) }}
-                    />
+                    <circle cx="50" cy="50" r="45" className="timer-progress"
+                      style={{ strokeDashoffset: (440 - (440 * bagTimer) / 120) }} />
                   </svg>
                   <div className="timer-text">
                     {Math.floor(bagTimer / 60)}:{(bagTimer % 60).toString().padStart(2, '0')}
                   </div>
                 </div>
               </div>
-
               <div className={`bag-status-indicator ${isBagPlaced ? 'active' : ''}`}>
                 {isBagPlaced ? (
                   <div className="indicator-content">
@@ -917,36 +1166,23 @@ function App() {
                   </div>
                 )}
               </div>
-
               <div className="machine-panel">
                 {!isBagPlaced && (
-                  <button
-                    className="action-btn select-btn"
-                    onClick={() => {
-                      setIsBagPlaced(true);
-                      setTimeout(() => {
-                        setCurrentScreen('dispensing');
-                        processNextDispense(0);
-                      }, 2000);
-                    }}
-                  >
+                  <button className="action-btn select-btn" onClick={() => {
+                    setIsBagPlaced(true);
+                    setTimeout(() => { setCurrentScreen('dispensing'); processNextDispense(0); }, 2000);
+                  }}>
                     {t.placeBagBtn}
                   </button>
                 )}
-                <button
-                  className="action-btn back-btn"
-                  onClick={() => {
-                    setCurrentScreen('home');
-                    setCart([]);
-                    setItemWeights({});
-                  }}
-                >
+                <button className="action-btn back-btn" onClick={() => { setCurrentScreen('home'); setCart([]); setItemWeights({}); }}>
                   {t.home}
                 </button>
               </div>
             </div>
           )}
 
+          {/* DISPENSING */}
           {currentScreen === 'dispensing' && (
             <div className="screen-content">
               <h2>{t.dispensingTitle}</h2>
@@ -956,7 +1192,6 @@ function App() {
                   <div className="dispense-loader"></div>
                   <h3><strong>{cart[dispensingIndex]?.name}</strong> ({cart[dispensingIndex]?.selectedWeight} Kg)</h3>
                 </div>
-
                 {dispensingIndex < cart.length - 1 && (
                   <div className="manual-next-container">
                     <button className="action-btn dispense-btn green-glow" onClick={handleNextItem}>
@@ -964,7 +1199,6 @@ function App() {
                     </button>
                   </div>
                 )}
-
                 <div className="queue-list">
                   <p>Queue:</p>
                   {cart.map((item, idx) => (
@@ -975,26 +1209,22 @@ function App() {
             </div>
           )}
 
+          {/* THANK YOU */}
           {currentScreen === 'thankyou' && (
             <div className="screen-content thankyou-screen">
               <p className="instruction-text highlight-instruction">{t.instructionPlaceBag}</p>
-
               <div className="thankyou-display">
                 <h2 className="thankyou-text"><strong>{t.thankYou}</strong></h2>
               </div>
-
               <div className="machine-panel">
-                <button
-                  className="action-btn back-btn"
-                  onClick={() => {
-                    setCurrentScreen('home');
-                    setSelectedItemId(null);
-                    setWeight('');
-                    setCart([]);
-                    setDispensingIndex(0);
-                    setActivePaymentMode(null);
-                  }}
-                >
+                <button className="action-btn back-btn" onClick={() => {
+                  setCurrentScreen('home');
+                  setSelectedItemId(null);
+                  setWeight('');
+                  setCart([]);
+                  setDispensingIndex(0);
+                  setActivePaymentMode(null);
+                }}>
                   {t.home}
                 </button>
               </div>
@@ -1003,6 +1233,7 @@ function App() {
         </div>
       </header>
 
+      {/* REGISTRATION MODAL */}
       {isRegistering && (
         <div className="registration-overlay">
           <div className="registration-modal">
@@ -1012,62 +1243,25 @@ function App() {
               <>
                 <h2>{regMode === 'add' ? 'User Registration' : 'Remove User Account'}</h2>
                 <div className="mode-toggle" style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', justifyContent: 'center' }}>
-                  <button
-                    className={`toggle-btn ${regMode === 'add' ? 'active' : ''}`}
-                    onClick={() => setRegMode('add')}
-                    style={{ padding: '0.5rem 1rem', borderRadius: '20px', border: 'none', cursor: 'pointer', background: regMode === 'add' ? '#61dafb' : '#444', color: regMode === 'add' ? '#282c34' : 'white' }}
-                  >
-                    Add User
-                  </button>
-                  <button
-                    className={`toggle-btn ${regMode === 'remove' ? 'active' : ''}`}
-                    onClick={() => setRegMode('remove')}
-                    style={{ padding: '0.5rem 1rem', borderRadius: '20px', border: 'none', cursor: 'pointer', background: regMode === 'remove' ? '#ff4757' : '#444', color: 'white' }}
-                  >
-                    Remove User
-                  </button>
+                  <button onClick={() => setRegMode('add')} style={{ padding: '0.5rem 1rem', borderRadius: '20px', border: 'none', cursor: 'pointer', background: regMode === 'add' ? '#61dafb' : '#444', color: regMode === 'add' ? '#282c34' : 'white' }}>Add User</button>
+                  <button onClick={() => setRegMode('remove')} style={{ padding: '0.5rem 1rem', borderRadius: '20px', border: 'none', cursor: 'pointer', background: regMode === 'remove' ? '#ff4757' : '#444', color: 'white' }}>Remove User</button>
                 </div>
                 <form className="registration-form" onSubmit={handleRegisterSubmit}>
                   <div className="form-group">
                     <label>Card Holder Name</label>
-                    <input
-                      className="form-input"
-                      required
-                      placeholder="e.g. SRINATH G"
-                      value={regFormData.cardHolderName}
-                      onChange={(e) => setRegFormData({ ...regFormData, cardHolderName: e.target.value })}
-                    />
+                    <input className="form-input" required placeholder="e.g. SRINATH G" value={regFormData.cardHolderName} onChange={(e) => setRegFormData({ ...regFormData, cardHolderName: e.target.value })} />
                   </div>
                   <div className="form-group">
                     <label>Card Type</label>
-                    <input
-                      className="form-input"
-                      required
-                      placeholder="e.g. Smart PDS Card"
-                      value={regFormData.cardType}
-                      onChange={(e) => setRegFormData({ ...regFormData, cardType: e.target.value })}
-                    />
+                    <input className="form-input" required placeholder="e.g. Smart PDS Card" value={regFormData.cardType} onChange={(e) => setRegFormData({ ...regFormData, cardType: e.target.value })} />
                   </div>
                   <div className="form-group">
                     <label>Card ID</label>
-                    <input
-                      className="form-input"
-                      required
-                      placeholder="e.g. 123456789"
-                      value={regFormData.cardId}
-                      onChange={(e) => setRegFormData({ ...regFormData, cardId: e.target.value })}
-                    />
+                    <input className="form-input" required placeholder="e.g. 123456789" value={regFormData.cardId} onChange={(e) => setRegFormData({ ...regFormData, cardId: e.target.value })} />
                   </div>
                   <div className="form-group">
                     <label>Mobile Number</label>
-                    <input
-                      className="form-input"
-                      required
-                      type="tel"
-                      placeholder="e.g. 9876543210"
-                      value={regFormData.mobileNumber}
-                      onChange={(e) => setRegFormData({ ...regFormData, mobileNumber: e.target.value })}
-                    />
+                    <input className="form-input" required type="tel" placeholder="e.g. 9876543210" value={regFormData.mobileNumber} onChange={(e) => setRegFormData({ ...regFormData, mobileNumber: e.target.value })} />
                   </div>
                   <button type="submit" className="action-btn dispense-btn">Generate OTP</button>
                 </form>
@@ -1080,17 +1274,10 @@ function App() {
                 <p className="instruction-text">Enter OTP sent to {regFormData.mobileNumber}</p>
                 <div className="otp-simulation-text">{otpSentMessage}</div>
                 <div className="otp-container">
-                  <input
-                    type="text"
-                    maxLength="4"
-                    value={regOtp}
-                    onChange={(e) => setRegOtp(e.target.value.replace(/\D/g, ''))}
-                    placeholder="1234"
-                    className="otp-input"
-                  />
+                  <input type="text" maxLength="4" value={regOtp} onChange={(e) => setRegOtp(e.target.value.replace(/\D/g, ''))} placeholder="1234" className="otp-input" />
                 </div>
                 <div className="registration-actions">
-                  <button className="action-btn dispense-btn" disabled={regOtp.length !== 4} onClick={handleOtpVerify}>Verify & Register</button>
+                  <button className="action-btn dispense-btn" disabled={regOtp.length !== 4} onClick={handleOtpVerify}>Verify &amp; Register</button>
                   <button className="action-btn back-btn" onClick={() => setRegistrationStep('info')}>Back</button>
                 </div>
               </div>

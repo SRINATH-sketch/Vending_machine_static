@@ -176,3 +176,26 @@ def verify_card(payload: VerifyCardPayload, db: Session = Depends(get_db)):
             "card_type": user.card_type
         }
     return {"status": "error", "message": "Card ID not found in database."}
+
+@app.get("/family-members/{card_id}")
+def get_family_members(card_id: str, db: Session = Depends(get_db)):
+    members = db.query(models.FamilyMember).filter(
+        models.FamilyMember.card_id == card_id.strip()
+    ).all()
+    return [{"name": m.name, "age": m.age} for m in members]
+
+class FamilyMemberPayload(BaseModel):
+    cardId: str
+    name: str
+    age: int
+
+@app.post("/add-family-member")
+def add_family_member(payload: FamilyMemberPayload, db: Session = Depends(get_db)):
+    member = models.FamilyMember(
+        card_id=payload.cardId.strip(),
+        name=payload.name.strip(),
+        age=payload.age
+    )
+    db.add(member)
+    db.commit()
+    return {"status": "success", "message": "Family member added."}
